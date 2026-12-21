@@ -3,14 +3,14 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 
 from backend.database import engine
-
+from backend.recommendation_routes import router as recommendation_router
 
 app = FastAPI(
     title="Cloud Cost Optimizer API",
     description="API for cloud cost analysis and optimization recommendations.",
     version="1.0.0"
 )
-
+app.include_router(recommendation_router)
 
 @app.get("/")
 def root():
