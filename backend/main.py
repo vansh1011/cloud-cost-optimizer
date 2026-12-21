@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
+from backend.decision_routes import router as decision_router
 
 from backend.database import engine
 from backend.recommendation_routes import router as recommendation_router
@@ -11,6 +12,7 @@ app = FastAPI(
     version="1.0.0"
 )
 app.include_router(recommendation_router)
+app.include_router(decision_router)
 
 @app.get("/")
 def root():
