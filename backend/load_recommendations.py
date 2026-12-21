@@ -1,5 +1,4 @@
 
-from pyspark.sql import functions as F
 from sqlalchemy import text
 
 from processing.spark_session import get_spark_session
@@ -10,12 +9,12 @@ def load_recommendations():
 
     spark = get_spark_session()
 
-    # Step 1: Read ranked recommendations from Parquet
+    # Step 1: Read ranked recommendations
     df = spark.read.parquet(
         "data/processed/ranked_recommendations"
     )
 
-    # Step 2: Select columns that exist in our PostgreSQL table
+    # Step 2: Select only columns available in Parquet
     df = df.select(
         "recommendation_id",
         "resource_id",
@@ -24,9 +23,7 @@ def load_recommendations():
         "recommendation_type",
         "title",
         "description",
-        "total_cost",
         "estimated_savings_observed_period",
-        "estimated_optimized_cost",
         "currency",
         "confidence_score",
         "performance_impact",
@@ -49,7 +46,7 @@ def load_recommendations():
         print("No recommendations found to load.")
         return
 
-    # Step 4: Insert or update records in PostgreSQL
+    # Step 4: Insert or update records
     insert_query = text("""
         INSERT INTO recommendations (
             recommendation_id,
@@ -59,9 +56,7 @@ def load_recommendations():
             recommendation_type,
             title,
             description,
-            total_cost,
             estimated_savings_observed_period,
-            estimated_optimized_cost,
             currency,
             confidence_score,
             performance_impact,
@@ -81,9 +76,7 @@ def load_recommendations():
             :recommendation_type,
             :title,
             :description,
-            :total_cost,
             :estimated_savings_observed_period,
-            :estimated_optimized_cost,
             :currency,
             :confidence_score,
             :performance_impact,
@@ -103,10 +96,8 @@ def load_recommendations():
             recommendation_type = EXCLUDED.recommendation_type,
             title = EXCLUDED.title,
             description = EXCLUDED.description,
-            total_cost = EXCLUDED.total_cost,
             estimated_savings_observed_period =
                 EXCLUDED.estimated_savings_observed_period,
-            estimated_optimized_cost = EXCLUDED.estimated_optimized_cost,
             currency = EXCLUDED.currency,
             confidence_score = EXCLUDED.confidence_score,
             performance_impact = EXCLUDED.performance_impact,
@@ -123,12 +114,13 @@ def load_recommendations():
 
     print(f"Successfully loaded {len(records)} recommendations!")
 
-    # Step 5: Verify the records in PostgreSQL
+    # Step 5: Verify database records
     with engine.connect() as connection:
         result = connection.execute(text("""
             SELECT
                 recommendation_id,
                 resource_id,
+                estimated_savings_observed_period,
                 priority,
                 status
             FROM recommendations

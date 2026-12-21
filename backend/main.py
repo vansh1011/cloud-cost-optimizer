@@ -1,0 +1,45 @@
+
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
+
+from backend.database import engine
+
+
+app = FastAPI(
+    title="Cloud Cost Optimizer API",
+    description="API for cloud cost analysis and optimization recommendations.",
+    version="1.0.0"
+)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "Cloud Cost Optimizer API is running"
+    }
+
+
+@app.get("/api/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "application": "Cloud Cost Optimizer"
+    }
+
+
+@app.get("/api/db-health")
+def database_health():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+        return {
+            "status": "connected",
+            "database": "Neon PostgreSQL"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed"
+        )
