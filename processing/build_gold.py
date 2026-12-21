@@ -18,11 +18,12 @@ def build_gold_layer():
     )
 
     # Step 2: Prepare infrastructure Gold dataset
+    
     infrastructure_gold = (
-        resource_df
-        .filter(F.col("service") == "EC2")
-        .withColumn("currency", F.lit("USD"))
+    resource_df
+    .withColumn("currency", F.lit("USD"))
     )
+
 
     # Step 3: Prepare AI application-level summary
     application_gold = (
