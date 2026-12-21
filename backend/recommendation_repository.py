@@ -6,15 +6,14 @@ from backend.database import engine
 def get_recommendations(status=None, priority=None):
 
     query = """
-        SELECT *
-        FROM recommendations
-        WHERE
-            (:status IS NULL OR status = :status)
-            AND
-            (:priority IS NULL OR priority = :priority)
-        ORDER BY priority_rank ASC;
-    """
-
+    SELECT *
+    FROM recommendations
+    WHERE
+        (CAST(:status AS VARCHAR) IS NULL OR status = :status)
+        AND
+        (CAST(:priority AS VARCHAR) IS NULL OR priority = :priority)
+    ORDER BY priority_rank ASC;
+"""
     with engine.connect() as connection:
         result = connection.execute(
             text(query),
