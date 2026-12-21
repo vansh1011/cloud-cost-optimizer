@@ -1,15 +1,15 @@
 
 import { Bell, CircleUserRound } from "lucide-react";
 
-function Header() {
+function Header({ activePage }) {
   return (
     <header className="h-20 bg-slate-900 border-b border-slate-800 px-8 flex items-center justify-between">
       <div>
         <h2 className="text-xl font-semibold text-white">
-          Dashboard
+          {activePage}
         </h2>
         <p className="text-sm text-slate-400">
-          Overview of your cloud infrastructure costs
+          Manage your cloud cost optimization workspace
         </p>
       </div>
 

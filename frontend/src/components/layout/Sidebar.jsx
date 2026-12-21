@@ -1,12 +1,12 @@
 
-import { LayoutDashboard, ClipboardList, Cloud, Settings } from "lucide-react";
+import { LayoutDashboard, ClipboardList, Settings } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Recommendations", icon: ClipboardList },
 ];
 
-function Sidebar() {
+function Sidebar({ activePage, setActivePage }) {
   return (
     <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-800 p-5">
       <div className="mb-10">
@@ -25,15 +25,17 @@ function Sidebar() {
       <nav className="space-y-2">
         {navigation.map((item) => {
           const Icon = item.icon;
+          const active = activePage === item.name;
 
           return (
             <button
               key={item.name}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
-                ${item.name === "Dashboard"
+              onClick={() => setActivePage(item.name)}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg ${
+                active
                   ? "bg-blue-600 text-white"
                   : "text-slate-400 hover:bg-slate-800 hover:text-white"
-                }`}
+              }`}
             >
               <Icon size={19} />
               <span>{item.name}</span>
