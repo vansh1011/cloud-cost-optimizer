@@ -1,9 +1,14 @@
-
-import { LayoutDashboard, ClipboardList, Settings } from "lucide-react";
+import {
+  LayoutDashboard,
+  ClipboardList,
+  Settings,
+  UploadCloud,
+} from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Recommendations", icon: ClipboardList },
+  { name: "Upload Data", icon: UploadCloud },
 ];
 
 function Sidebar({ activePage, setActivePage }) {

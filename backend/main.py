@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import engine
 from backend.recommendation_routes import router as recommendation_router
+from backend.ingestion.upload_routes import router as ingestion_router
+from backend.pipeline_routes import router as pipeline_router
 
 app = FastAPI(
     title="Cloud Cost Optimizer API",
@@ -14,6 +16,9 @@ app = FastAPI(
 )
 app.include_router(recommendation_router)
 app.include_router(decision_router)
+app.include_router(ingestion_router)
+app.include_router(pipeline_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],

@@ -5,7 +5,7 @@ import Sidebar from "./components/layout/Sidebar";
 import Header from "./components/layout/Header";
 import Dashboard from "./pages/Dashboard";
 import Recommendations from "./pages/Recommendations";
-
+import Upload from "./pages/Upload";
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
 
@@ -22,6 +22,8 @@ function App() {
         {activePage === "Dashboard" && <Dashboard />}
 
         {activePage === "Recommendations" && <Recommendations />}
+
+        {activePage === "Upload Data" && <Upload />}
       </main>
     </div>
   );
