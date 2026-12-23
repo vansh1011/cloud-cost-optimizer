@@ -15,7 +15,7 @@ def analyze_infrastructure():
 
     # Step 1: Read infrastructure Gold dataset
     resource_df = spark.read.parquet(
-        "data/processed/gold/infrastructure"
+        "data/processed/gold/gold_infrastructure"
     )
 
     # Step 2: Select EC2 resources
