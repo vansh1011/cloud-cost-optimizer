@@ -152,9 +152,7 @@ def apply_infrastructure_rules(
         if _has_high_performance_risk(resource):
             continue
 
-        # -------------------------------------------------
-        # R1: Strong EC2 underutilization
-        # -------------------------------------------------
+       
 
         if (
             cpu < CPU_LOW_THRESHOLD
@@ -183,9 +181,7 @@ def apply_infrastructure_rules(
             # for the same resource.
             continue
 
-        # -------------------------------------------------
-        # R2: Moderate EC2 capacity headroom
-        # -------------------------------------------------
+
 
         performance_is_healthy = (
             latency < 200.0
