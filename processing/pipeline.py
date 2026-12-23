@@ -4,9 +4,7 @@ from pathlib import Path
 
 from processing.input_normalization import resolve_dataset_path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
 
 PIPELINE_STEPS = [
     "processing.integrate_data",
@@ -23,31 +21,23 @@ PIPELINE_STEPS = [
 
 def prepare_input_files():
     """
-    Validate and identify the input datasets.
-
-    Latest uploads are selected automatically.
-    Original sample files and uploaded files are never overwritten.
+    Resolve the active inputs without copying or overwriting raw files.
+    Each downstream module uses read_data.load_datasets(), which applies
+    the same latest-upload/sample-fallback selection.
     """
-    print("\n========== PREPARING INPUT DATASETS ==========")
+    print("\\n========== PREPARING INPUT DATASETS ==========")
+    selected = {}
 
-    selected_files = {}
+    for dataset_type in ("cur", "telemetry", "ai_usage"):
+        path = resolve_dataset_path(dataset_type)
+        selected[dataset_type] = path
+        print(f"{dataset_type.upper()}: {path.name}")
 
-    for dataset_type in ["cur", "telemetry", "ai_usage"]:
-        file_path = resolve_dataset_path(dataset_type)
-
-        selected_files[dataset_type] = file_path
-
-        print(
-            f"{dataset_type.upper()}: {file_path.name}"
-        )
-
-    return selected_files
+    return selected
 
 
 def run_pipeline_step(module_name):
-    """Execute one pipeline module."""
-
-    print(f"\n========== RUNNING: {module_name} ==========")
+    print(f"\\n========== RUNNING: {module_name} ==========")
 
     result = subprocess.run(
         [sys.executable, "-m", module_name],
@@ -62,37 +52,31 @@ def run_pipeline_step(module_name):
     if result.returncode != 0:
         if result.stderr:
             print(result.stderr)
-
-        raise RuntimeError(
-            f"Pipeline failed at step: {module_name}"
-        )
+        raise RuntimeError(f"Pipeline failed at step: {module_name}")
 
     print(f"Completed: {module_name}")
 
 
 def run_pipeline():
-    """Execute the complete cloud cost optimization pipeline."""
-
-    print("\n========== PIPELINE STARTED ==========")
-
+    print("\\n========== PIPELINE STARTED ==========")
     selected_files = prepare_input_files()
 
+    completed_steps = []
     for step in PIPELINE_STEPS:
         run_pipeline_step(step)
+        completed_steps.append(step)
 
-    print("\n========== PIPELINE COMPLETED ==========")
+    print("\\n========== PIPELINE COMPLETED ==========")
 
     return {
         "status": "completed",
         "message": "Pipeline executed successfully.",
-        "steps_completed": len(PIPELINE_STEPS),
+        "steps_completed": len(completed_steps),
         "input_files": {
-            dataset_type: path.name
-            for dataset_type, path in selected_files.items()
+            dataset_type: path.name for dataset_type, path in selected_files.items()
         },
     }
 
 
 if __name__ == "__main__":
-    result = run_pipeline()
-    print(result)
+    print(run_pipeline())

@@ -1,60 +1,42 @@
 from processing.spark_session import get_spark_session
-
 from processing.input_normalization import (
     normalize_spark_columns,
     resolve_dataset_path,
 )
 
-
 def load_datasets():
     spark = get_spark_session()
+    loaded = {}
 
-    dataset_paths = {
-        "cur": resolve_dataset_path("cur"),
-        "telemetry": resolve_dataset_path("telemetry"),
-        "ai_usage": resolve_dataset_path("ai_usage"),
-    }
-
-    dataframes = {}
-
-    for dataset_type, file_path in dataset_paths.items():
-        print(
-            f"Loading {dataset_type} dataset from: {file_path.name}"
-        )
+    for dataset_type in ("cur", "telemetry", "ai_usage"):
+        path = resolve_dataset_path(dataset_type)
+        print(f"Loading {dataset_type} dataset: {path.name}")
 
         dataframe = (
             spark.read
             .option("header", True)
             .option("inferSchema", True)
             .option("mode", "FAILFAST")
-            .csv(str(file_path))
+            .csv(str(path))
         )
-
-        dataframe = normalize_spark_columns(
+        loaded[dataset_type] = normalize_spark_columns(
             dataframe,
             dataset_type,
         )
 
-        dataframes[dataset_type] = dataframe
-
-    return (
-        dataframes["cur"],
-        dataframes["telemetry"],
-        dataframes["ai_usage"],
-    )
-
+    return loaded["cur"], loaded["telemetry"], loaded["ai_usage"]
 
 if __name__ == "__main__":
     cur, telemetry, ai_usage = load_datasets()
 
-    print("\n========== CUR DATA ==========")
+    print("\\n========== CUR DATA ==========")
     cur.printSchema()
     cur.show(5, truncate=False)
 
-    print("\n========== TELEMETRY DATA ==========")
+    print("\\n========== TELEMETRY DATA ==========")
     telemetry.printSchema()
     telemetry.show(5, truncate=False)
 
-    print("\n========== AI USAGE DATA ==========")
+    print("\\n========== AI USAGE DATA ==========")
     ai_usage.printSchema()
     ai_usage.show(5, truncate=False)

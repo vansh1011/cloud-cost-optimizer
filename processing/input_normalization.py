@@ -1,7 +1,6 @@
 import re
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw"
 
@@ -10,7 +9,6 @@ SAMPLE_FILES = {
     "telemetry": "telemetry.csv",
     "ai_usage": "ai_usage.csv",
 }
-
 
 REQUIRED_COLUMNS = {
     "cur": {
@@ -40,7 +38,6 @@ REQUIRED_COLUMNS = {
         "request_type",
     },
 }
-
 
 HEADER_ALIASES = {
     "cur": {
@@ -83,7 +80,6 @@ HEADER_ALIASES = {
             "product_instance_type",
         ],
     },
-
     "telemetry": {
         "timestamp": [
             "timestamp",
@@ -130,7 +126,6 @@ HEADER_ALIASES = {
             "http_error_count",
         ],
     },
-
     "ai_usage": {
         "timestamp": [
             "timestamp",
@@ -144,11 +139,7 @@ HEADER_ALIASES = {
             "application_name",
             "service_name",
         ],
-        "model": [
-            "model",
-            "model_name",
-            "model_id",
-        ],
+        "model": ["model", "model_name", "model_id"],
         "input_tokens": [
             "input_tokens",
             "prompt_tokens",
@@ -177,157 +168,95 @@ HEADER_ALIASES = {
             "endpoint",
             "operation",
         ],
-        "request_id": [
-            "request_id",
-            "id",
-            "trace_id",
-        ],
-        "prompt_hash": [
-            "prompt_hash",
-            "input_hash",
-        ],
-        "prefix_hash": [
-            "prefix_hash",
-            "cache_key",
-        ],
-        "prefix_tokens": [
-            "prefix_tokens",
-            "cached_tokens",
-        ],
-        "status": [
-            "status",
-            "request_status",
-        ],
-        "outcome": [
-            "outcome",
-            "successful_outcome",
-        ],
+        "request_id": ["request_id", "id", "trace_id"],
+        "prompt_hash": ["prompt_hash", "input_hash"],
+        "prefix_hash": ["prefix_hash", "cache_key"],
+        "prefix_tokens": ["prefix_tokens", "cached_tokens"],
+        "status": ["status", "request_status"],
+        "outcome": ["outcome", "successful_outcome"],
     },
 }
 
 
 def normalize_header_name(name: str) -> str:
-    """
-    Convert different header styles into a comparable format.
-
-    Examples:
-        line_item_unblended_cost -> lineitemunblendedcost
-        Line Item Unblended Cost -> lineitemunblendedcost
-        @timestamp -> timestamp
-    """
-    name = str(name).strip().lower()
-    return re.sub(r"[^a-z0-9]", "", name)
+    """Make headers comparable despite case, spaces, dots, and punctuation."""
+    return re.sub(r"[^a-z0-9]", "", str(name).strip().lower())
 
 
 def get_header_mapping(dataset_type: str, headers: list[str]) -> dict:
-    """
-    Return a mapping of source column names to internal column names.
-
-    Unknown columns are ignored by the mapping and remain untouched
-    in the DataFrame.
-    """
     if dataset_type not in HEADER_ALIASES:
         raise ValueError(f"Unsupported dataset type: {dataset_type}")
 
-    alias_lookup = {}
-
-    for internal_name, aliases in HEADER_ALIASES[dataset_type].items():
-        for alias in aliases:
-            alias_lookup[normalize_header_name(alias)] = internal_name
+    aliases = {}
+    for standard_name, names in HEADER_ALIASES[dataset_type].items():
+        for name in names:
+            aliases[normalize_header_name(name)] = standard_name
 
     mapping = {}
-    mapped_targets = {}
-
+    assigned = {}
     for source_name in headers:
-        normalized_source = normalize_header_name(source_name)
-        internal_name = alias_lookup.get(normalized_source)
-
-        if internal_name is None:
+        target_name = aliases.get(normalize_header_name(source_name))
+        if target_name is None:
             continue
-
-        if internal_name in mapped_targets:
-            previous_source = mapped_targets[internal_name]
-
+        if target_name in assigned:
             raise ValueError(
-                f"Ambiguous columns for '{internal_name}': "
-                f"'{previous_source}' and '{source_name}'. "
-                "Keep only one of these columns in the uploaded file."
+                f"Ambiguous columns for '{target_name}': "
+                f"'{assigned[target_name]}' and '{source_name}'. "
+                "Keep only one equivalent column."
             )
-
-        mapping[source_name] = internal_name
-        mapped_targets[internal_name] = source_name
-
+        mapping[source_name] = target_name
+        assigned[target_name] = source_name
     return mapping
 
 
 def validate_headers(dataset_type: str, headers: list[str]) -> list[str]:
-    """
-    Validate that the uploaded file contains all required fields,
-    after accounting for supported aliases.
-    """
     mapping = get_header_mapping(dataset_type, headers)
-
-    available_columns = set(mapping.values())
-    missing_columns = REQUIRED_COLUMNS[dataset_type] - available_columns
-
-    return sorted(missing_columns)
+    missing = REQUIRED_COLUMNS[dataset_type] - set(mapping.values())
+    return sorted(missing)
 
 
 def normalize_spark_columns(dataframe, dataset_type: str):
-    """
-    Rename recognised source columns to the internal column names.
+    mapping = get_header_mapping(dataset_type, dataframe.columns)
+    for source_name, target_name in mapping.items():
+        if source_name != target_name:
+            dataframe = dataframe.withColumnRenamed(source_name, target_name)
 
-    This works directly with Spark DataFrames. It does not convert
-    the data to Pandas.
-    """
-    source_columns = dataframe.columns
-    mapping = get_header_mapping(dataset_type, source_columns)
+    # CUR product codes are not always the short names used by sample data.
+    if dataset_type == "cur":
+        from pyspark.sql import functions as F
 
-    for source_name, internal_name in mapping.items():
-        if source_name != internal_name:
-            dataframe = dataframe.withColumnRenamed(
-                source_name,
-                internal_name,
-            )
-
+        service = F.lower(F.trim(F.col("service")))
+        dataframe = dataframe.withColumn(
+            "service",
+            F.when(service.isin("amazonec2", "ec2"), "EC2")
+            .when(service.isin("amazonbedrock", "bedrock"), "Bedrock")
+            .when(service.isin("amazonrds", "rds"), "RDS")
+            .when(service.isin("amazon s3", "amazons3", "s3"), "S3")
+            .otherwise(F.col("service")),
+        )
     return dataframe
 
 
 def resolve_dataset_path(dataset_type: str) -> Path:
-    """
-    Select the latest uploaded CSV.
-
-    If no uploaded file exists, use the original sample CSV.
-
-    The original sample and uploaded files are never overwritten.
-    """
     if dataset_type not in SAMPLE_FILES:
         raise ValueError(f"Unsupported dataset type: {dataset_type}")
 
-    dataset_dir = RAW_DATA_DIR / dataset_type
+    directory = RAW_DATA_DIR / dataset_type
+    if not directory.exists():
+        raise FileNotFoundError(f"Dataset directory not found: {directory}")
 
-    if not dataset_dir.exists():
-        raise FileNotFoundError(
-            f"Dataset directory not found: {dataset_dir}"
-        )
-
-    uploaded_files = [
+    sample_path = directory / SAMPLE_FILES[dataset_type]
+    uploads = [
         path
-        for path in dataset_dir.glob("*.csv")
+        for path in directory.glob("*.csv")
         if path.name != SAMPLE_FILES[dataset_type]
     ]
 
-    if uploaded_files:
-        return max(
-            uploaded_files,
-            key=lambda path: path.stat().st_mtime,
-        )
-
-    sample_path = dataset_dir / SAMPLE_FILES[dataset_type]
-
+    if uploads:
+        return max(uploads, key=lambda path: path.stat().st_mtime)
     if sample_path.exists():
         return sample_path
 
     raise FileNotFoundError(
-        f"No uploaded or sample CSV found for '{dataset_type}'."
+        f"No uploaded CSV or sample CSV found for '{dataset_type}'."
     )
