@@ -364,3 +364,181 @@ def apply_ai_rule_a3(
         })
 
     return candidates, records
+
+def apply_ai_rule_a5(
+    usage_records: Iterable[Mapping],
+) -> tuple[list[dict], list[dict]]:
+    records = [dict(record) for record in usage_records]
+
+    pricing = {
+        item["model"]: item
+        for item in MODEL_PRICING
+    }
+
+    observed_days = _get_observed_days(records)
+
+    if observed_days == 0:
+        return [], records
+
+    monthly_factor = 30.4 / observed_days
+    confidence = 0.85 * min(1.0, observed_days / 14)
+
+    groups = defaultdict(list)
+
+    for index, record in enumerate(records):
+        record.setdefault(
+            "remaining_cost",
+            _as_number(record.get("estimated_cost"))
+        )
+
+        application = record.get("application")
+        model = record.get("model")
+        prefix_hash = record.get("prefix_hash")
+        prefix_tokens = _as_number(record.get("prefix_tokens"))
+        timestamp = _parse_timestamp(record.get("timestamp"))
+
+        if (
+            not application
+            or not model
+            or not prefix_hash
+            or timestamp is None
+            or prefix_tokens is None
+            or prefix_tokens < 1024
+            or model not in pricing
+        ):
+            continue
+
+        groups[
+            (str(application), str(model), str(prefix_hash))
+        ].append((timestamp, index, record))
+
+    candidates = []
+
+    for (application, model, prefix_hash), calls in groups.items():
+        calls.sort(key=lambda item: item[0])
+
+        windows = []
+        start = 0
+
+        while start < len(calls):
+            window_start = calls[start][0]
+            end = start + 1
+
+            while (
+                end < len(calls)
+                and (calls[end][0] - window_start).total_seconds()
+                <= 5 * 60
+            ):
+                end += 1
+
+            if end - start >= 2:
+                windows.append(calls[start:end])
+
+            start = end
+
+        total_saving = 0.0
+        affected_requests = []
+        input_price = pricing[model]["input_price_per_million"]
+
+        for window in windows:
+            prefix_tokens = _as_number(
+                window[0][2].get("prefix_tokens")
+            )
+
+            if prefix_tokens is None:
+                continue
+
+            per_hit_saving = (
+                prefix_tokens * input_price / 1_000_000
+            ) * 0.90
+
+            write_premium = (
+                prefix_tokens * input_price / 1_000_000
+            ) * 0.25
+
+            hit_savings = []
+
+            for _, index, record in window[1:]:
+                remaining_cost = _as_number(
+                    record.get("remaining_cost")
+                )
+
+                if remaining_cost is None or remaining_cost <= 0:
+                    continue
+
+                saving = min(per_hit_saving, remaining_cost)
+
+                if saving > 0:
+                    hit_savings.append((index, saving, record))
+
+            gross_saving = sum(
+                saving for _, saving, _ in hit_savings
+            )
+
+            net_saving = max(0.0, gross_saving - write_premium)
+
+            if net_saving <= 0 or gross_saving <= 0:
+                continue
+
+            for index, gross, record in hit_savings:
+                allocated_saving = net_saving * gross / gross_saving
+
+                remaining_cost = _as_number(
+                    record.get("remaining_cost")
+                )
+
+                record["remaining_cost"] = round(
+                    max(0.0, remaining_cost - allocated_saving),
+                    10,
+                )
+
+                total_saving += allocated_saving
+
+                request_id = record.get("request_id")
+                affected_requests.append(
+                    str(request_id) if request_id else f"row_{index}"
+                )
+
+        if total_saving <= 0:
+            continue
+
+        candidates.append({
+            "rule_id": "A5_PROMPT_CACHING",
+            "rule_version": RULE_VERSION,
+            "category": "AI",
+            "target": application,
+            "title": "Cache repeated prompt prefixes",
+            "current_state": (
+                "The application reuses identical prompt prefixes "
+                "within a five-minute window."
+            ),
+            "proposed_action": (
+                "Evaluate prompt caching for repeated prefixes "
+                "of at least 1,024 tokens."
+            ),
+            "estimated_saving": round(total_saving, 6),
+            "monthly_saving": round(total_saving * monthly_factor, 2),
+            "performance_impact": "LOW",
+            "impact_note": (
+                "Caching may reduce input processing cost. "
+                "Validate cache behavior and response consistency."
+            ),
+            "confidence": round(confidence, 2),
+            "rationale": (
+                "Savings are estimated from repeated prefix tokens, "
+                "configured input prices, cache-hit savings and "
+                "the assumed cache-write premium."
+            ),
+            "evidence": {
+                "application": application,
+                "model": model,
+                "prefix_hash": prefix_hash,
+                "prefix_tokens": prefix_tokens,
+                "affected_requests": affected_requests,
+                "observed_days": observed_days,
+                "monthly_factor": round(monthly_factor, 4),
+                "pricing_basis": "Configured reference prices",
+            },
+        })
+
+    return candidates, records

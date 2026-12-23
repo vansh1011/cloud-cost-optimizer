@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from analytics.ai_rules import apply_ai_rule_a1
 from analytics.ai_rules import apply_ai_rule_a3
+from analytics.ai_rules import apply_ai_rule_a5
 
 
 def make_records(count=5, interval_seconds=30, cost=0.01):
@@ -167,3 +168,79 @@ def test_a3_does_not_count_requests_already_used_by_a1():
 
     assert candidates[0]["estimated_saving"] < 0.019
     assert updated_records[0]["remaining_cost"] == 0.0
+    
+    from analytics.ai_rules import apply_ai_rule_a5
+
+
+def make_a5_records(
+    count=3,
+    prefix_tokens=2048,
+    minutes_apart=2,
+):
+    records = []
+
+    for index in range(count):
+        records.append({
+            "timestamp": (
+                f"2026-12-01T10:{index * minutes_apart:02d}:00+00:00"
+            ),
+            "application": "chatbot",
+            "model": "Expensive-Model",
+            "prefix_hash": "same_prefix",
+            "prefix_tokens": prefix_tokens,
+            "input_tokens": 2500,
+            "output_tokens": 100,
+            "estimated_cost": 0.02,
+            "request_id": f"request_{index}",
+        })
+
+    return records
+
+
+def test_a5_triggers_for_repeated_prefix():
+    candidates, _ = apply_ai_rule_a5(make_a5_records())
+
+    assert len(candidates) == 1
+    assert candidates[0]["rule_id"] == "A5_PROMPT_CACHING"
+
+
+def test_a5_requires_at_least_two_calls():
+    candidates, _ = apply_ai_rule_a5(make_a5_records(count=1))
+
+    assert candidates == []
+
+
+def test_a5_requires_1024_prefix_tokens():
+    candidates, _ = apply_ai_rule_a5(
+        make_a5_records(prefix_tokens=1000)
+    )
+
+    assert candidates == []
+
+
+def test_a5_requires_reuse_within_five_minutes():
+    candidates, _ = apply_ai_rule_a5(
+        make_a5_records(minutes_apart=6)
+    )
+
+    assert candidates == []
+
+
+def test_a5_requires_matching_prefix_hash():
+    records = make_a5_records()
+    records[1]["prefix_hash"] = "different_prefix"
+    records[2]["prefix_hash"] = "another_prefix"
+
+    candidates, _ = apply_ai_rule_a5(records)
+
+    assert candidates == []
+
+
+def test_a5_respects_remaining_cost():
+    records = make_a5_records()
+    records[1]["remaining_cost"] = 0.0
+
+    candidates, updated_records = apply_ai_rule_a5(records)
+
+    assert updated_records[1]["remaining_cost"] == 0.0
+    assert candidates[0]["estimated_saving"] > 0
