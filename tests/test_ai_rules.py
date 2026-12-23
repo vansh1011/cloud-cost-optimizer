@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from analytics.ai_rules import apply_ai_rule_a1
 from analytics.ai_rules import apply_ai_rule_a3
 from analytics.ai_rules import apply_ai_rule_a5
+from analytics.ai_rules import apply_ai_rule_a6
 
 
 def make_records(count=5, interval_seconds=30, cost=0.01):
@@ -244,3 +245,69 @@ def test_a5_respects_remaining_cost():
 
     assert updated_records[1]["remaining_cost"] == 0.0
     assert candidates[0]["estimated_saving"] > 0
+    
+    from analytics.ai_rules import apply_ai_rule_a6
+
+
+def make_a6_records():
+    return [
+        {
+            "timestamp": "2026-12-01T10:00:00+00:00",
+            "application": "chatbot",
+            "model": "Expensive-Model",
+            "is_realtime": 0,
+            "estimated_cost": 0.02,
+            "request_id": "request_1",
+        },
+        {
+            "timestamp": "2026-12-01T10:01:00+00:00",
+            "application": "chatbot",
+            "model": "Expensive-Model",
+            "is_realtime": 0,
+            "estimated_cost": 0.02,
+            "request_id": "request_2",
+        },
+    ]
+
+
+def test_a6_triggers_for_non_realtime_requests():
+    candidates, _ = apply_ai_rule_a6(make_a6_records())
+
+    assert len(candidates) == 1
+    assert candidates[0]["rule_id"] == "A6_BATCHING"
+
+
+def test_a6_ignores_realtime_requests():
+    records = make_a6_records()
+
+    for record in records:
+        record["is_realtime"] = 1
+
+    candidates, _ = apply_ai_rule_a6(records)
+
+    assert candidates == []
+
+
+def test_a6_estimates_50_percent_saving():
+    candidates, _ = apply_ai_rule_a6(make_a6_records())
+
+    assert candidates[0]["estimated_saving"] == 0.02
+
+
+def test_a6_respects_remaining_cost():
+    records = make_a6_records()
+    records[0]["remaining_cost"] = 0.0
+
+    candidates, updated_records = apply_ai_rule_a6(records)
+
+    assert updated_records[0]["remaining_cost"] == 0.0
+    assert candidates[0]["estimated_saving"] == 0.01
+
+
+def test_a6_groups_savings_by_application():
+    records = make_a6_records()
+    records[1]["application"] = "document-ai"
+
+    candidates, _ = apply_ai_rule_a6(records)
+
+    assert len(candidates) == 2

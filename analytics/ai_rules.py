@@ -542,3 +542,108 @@ def apply_ai_rule_a5(
         })
 
     return candidates, records
+
+
+def apply_ai_rule_a6(
+    usage_records: Iterable[Mapping],
+) -> tuple[list[dict], list[dict]]:
+    records = [dict(record) for record in usage_records]
+
+    observed_days = _get_observed_days(records)
+
+    if observed_days == 0:
+        return [], records
+
+    monthly_factor = 30.4 / observed_days
+    confidence = 0.80 * min(1.0, observed_days / 14)
+
+    applications = defaultdict(list)
+
+    for index, record in enumerate(records):
+        record.setdefault(
+            "remaining_cost",
+            _as_number(record.get("estimated_cost"))
+        )
+
+        realtime_value = record.get("is_realtime")
+
+        is_non_realtime = (
+            realtime_value is False
+            or realtime_value == 0
+            or str(realtime_value).strip().lower()
+            in {"false", "no", "0"}
+        )
+
+        if is_non_realtime and record.get("application"):
+            applications[str(record["application"])].append(
+                (index, record)
+            )
+
+    candidates = []
+
+    for application, calls in applications.items():
+        total_saving = 0.0
+        affected_requests = []
+
+        for index, record in calls:
+            remaining_cost = _as_number(
+                record.get("remaining_cost")
+            )
+
+            if remaining_cost is None or remaining_cost <= 0:
+                continue
+
+            saving = remaining_cost * 0.50
+
+            record["remaining_cost"] = round(
+                remaining_cost - saving,
+                10,
+            )
+
+            total_saving += saving
+
+            request_id = record.get("request_id")
+            affected_requests.append(
+                str(request_id) if request_id else f"row_{index}"
+            )
+
+        if total_saving <= 0:
+            continue
+
+        candidates.append({
+            "rule_id": "A6_BATCHING",
+            "rule_version": RULE_VERSION,
+            "category": "AI",
+            "target": application,
+            "title": "Batch non-real-time AI requests",
+            "current_state": (
+                f"{len(calls)} non-real-time requests were identified."
+            ),
+            "proposed_action": (
+                "Evaluate batching these requests to reduce processing "
+                "overhead and cost."
+            ),
+            "estimated_saving": round(total_saving, 6),
+            "monthly_saving": round(total_saving * monthly_factor, 2),
+            "performance_impact": "LOW",
+            "impact_note": (
+                "Batching can increase response time. Keep it limited "
+                "to workloads that do not require immediate responses."
+            ),
+            "confidence": round(confidence, 2),
+            "rationale": (
+                "The estimate assumes batching can reduce the remaining "
+                "cost of eligible non-real-time requests by 50%."
+            ),
+            "evidence": {
+                "application": application,
+                "eligible_requests": len(affected_requests),
+                "affected_requests": affected_requests,
+                "assumed_saving_rate": 0.50,
+                "observed_days": observed_days,
+                "monthly_factor": round(monthly_factor, 4),
+                "pricing_basis": "Remaining estimated request cost",
+            },
+        })
+
+    return candidates, records
