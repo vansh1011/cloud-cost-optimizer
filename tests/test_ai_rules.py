@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from analytics.ai_rules import apply_ai_rule_a1
+from analytics.ai_rules import apply_ai_rule_a3
 
 
 def make_records(count=5, interval_seconds=30, cost=0.01):
@@ -100,3 +101,69 @@ def test_monthly_saving_uses_observed_days():
     candidates, _ = apply_ai_rule_a1(records)
 
     assert candidates[0]["monthly_saving"] == 0.61
+    from analytics.ai_rules import apply_ai_rule_a3
+
+
+def make_a3_records(simple_count=5, complex_count=0, input_tokens=500):
+    records = []
+
+    for index in range(simple_count + complex_count):
+        records.append({
+            "timestamp": "2026-12-01T10:00:00+00:00",
+            "application": "chatbot",
+            "model": "Expensive-Model",
+            "request_type": (
+                "simple" if index < simple_count else "complex"
+            ),
+            "input_tokens": input_tokens,
+            "output_tokens": 100,
+            "estimated_cost": 0.004,
+            "request_id": f"request_{index}",
+        })
+
+    return records
+
+
+def test_a3_triggers_when_all_requests_are_simple():
+    candidates, _ = apply_ai_rule_a3(make_a3_records())
+
+    assert len(candidates) == 1
+    assert candidates[0]["rule_id"] == "A3_MODEL_ROUTING"
+
+
+def test_a3_does_not_trigger_below_80_percent_simple():
+    records = make_a3_records(simple_count=3, complex_count=2)
+
+    candidates, _ = apply_ai_rule_a3(records)
+
+    assert candidates == []
+
+
+def test_a3_does_not_trigger_when_average_input_is_1000_or_more():
+    records = make_a3_records(input_tokens=1000)
+
+    candidates, _ = apply_ai_rule_a3(records)
+
+    assert candidates == []
+
+
+def test_a3_calculates_model_price_difference():
+    candidates, _ = apply_ai_rule_a3(make_a3_records())
+
+    assert candidates[0]["estimated_saving"] == 0.019
+
+
+def test_a3_updates_remaining_cost():
+    _, updated_records = apply_ai_rule_a3(make_a3_records())
+
+    assert updated_records[0]["remaining_cost"] < 0.004
+
+
+def test_a3_does_not_count_requests_already_used_by_a1():
+    records = make_a3_records()
+    records[0]["remaining_cost"] = 0.0
+
+    candidates, updated_records = apply_ai_rule_a3(records)
+
+    assert candidates[0]["estimated_saving"] < 0.019
+    assert updated_records[0]["remaining_cost"] == 0.0

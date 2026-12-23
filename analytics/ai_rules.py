@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 import math
-
+from processing.model_pricing import MODEL_PRICING
 
 RULE_VERSION = "v1"
 A1_MIN_CALLS = 5
@@ -199,6 +199,167 @@ def apply_ai_rule_a1(
                 ),
                 "affected_request_ids": affected_ids,
                 "assumption": "Repeated calls are billed.",
+            },
+        })
+
+    return candidates, records
+
+def apply_ai_rule_a3(
+    usage_records: Iterable[Mapping],
+) -> tuple[list[dict], list[dict]]:
+    records = [dict(record) for record in usage_records]
+
+    pricing = {
+        item["model"]: item
+        for item in MODEL_PRICING
+    }
+
+    expensive = pricing.get("Expensive-Model")
+    cheaper = pricing.get("Small-Model")
+
+    if not expensive or not cheaper:
+        raise ValueError(
+            "A3 requires Expensive-Model and Small-Model pricing."
+        )
+
+    observed_days = _get_observed_days(records)
+
+    if observed_days == 0:
+        return [], records
+
+    monthly_factor = 30.4 / observed_days
+    confidence = 0.70 * min(1.0, observed_days / 14)
+
+    applications = defaultdict(list)
+
+    for index, record in enumerate(records):
+        record.setdefault(
+            "remaining_cost",
+            _as_number(record.get("estimated_cost"))
+        )
+
+        if record.get("model") == "Expensive-Model":
+            application = record.get("application")
+
+            if application:
+                applications[str(application)].append((index, record))
+
+    candidates = []
+
+    for application, calls in applications.items():
+        total_requests = len(calls)
+
+        simple_calls = [
+            item for item in calls
+            if str(item[1].get("request_type", "")).strip().lower()
+            == "simple"
+        ]
+
+        simple_ratio = len(simple_calls) / total_requests
+
+        input_values = [
+            _as_number(record.get("input_tokens"))
+            for _, record in calls
+        ]
+
+        if any(value is None or value < 0 for value in input_values):
+            continue
+
+        average_input_tokens = sum(input_values) / total_requests
+
+        if simple_ratio < 0.80 or average_input_tokens >= 1000:
+            continue
+
+        total_saving = 0.0
+        affected_requests = []
+
+        for index, record in simple_calls:
+            input_tokens = _as_number(record.get("input_tokens"))
+            output_tokens = _as_number(record.get("output_tokens"))
+            remaining_cost = _as_number(record.get("remaining_cost"))
+
+            if (
+                output_tokens is None
+                or output_tokens < 0
+                or remaining_cost is None
+                or remaining_cost <= 0
+            ):
+                continue
+
+            current_cost = (
+                input_tokens * expensive["input_price_per_million"]
+                + output_tokens * expensive["output_price_per_million"]
+            ) / 1_000_000
+
+            cheaper_cost = (
+                input_tokens * cheaper["input_price_per_million"]
+                + output_tokens * cheaper["output_price_per_million"]
+            ) / 1_000_000
+
+            estimated_saving = max(
+                0.0,
+                current_cost - cheaper_cost
+            )
+
+            saving = min(estimated_saving, remaining_cost)
+
+            if saving <= 0:
+                continue
+
+            records[index]["remaining_cost"] = round(
+                remaining_cost - saving, 10
+            )
+
+            total_saving += saving
+
+            request_id = record.get("request_id")
+            affected_requests.append(
+                str(request_id) if request_id else f"row_{index}"
+            )
+
+        if total_saving <= 0:
+            continue
+
+        candidates.append({
+            "rule_id": "A3_MODEL_ROUTING",
+            "rule_version": RULE_VERSION,
+            "category": "AI",
+            "target": application,
+            "title": "Route simple requests to a cheaper model",
+            "current_state": (
+                f"{simple_ratio:.0%} of requests are simple, "
+                f"with average input of {average_input_tokens:.0f} tokens. "
+                "They currently use Expensive-Model."
+            ),
+            "proposed_action": (
+                "Evaluate routing simple requests to Small-Model. "
+                "Run quality tests before changing production traffic."
+            ),
+            "estimated_saving": round(total_saving, 6),
+            "monthly_saving": round(total_saving * monthly_factor, 2),
+            "performance_impact": "MEDIUM",
+            "impact_note": (
+                "A cheaper model may produce different answers. "
+                "Validate accuracy, latency and task success first."
+            ),
+            "confidence": round(confidence, 2),
+            "rationale": (
+                "The application meets the simple-request and average "
+                "input-token thresholds. Savings use the configured "
+                "model price difference for simple requests."
+            ),
+            "evidence": {
+                "application": application,
+                "current_model": "Expensive-Model",
+                "proposed_model": "Small-Model",
+                "total_requests": total_requests,
+                "simple_requests": len(simple_calls),
+                "simple_request_ratio": round(simple_ratio, 4),
+                "average_input_tokens": round(average_input_tokens, 2),
+                "observed_days": observed_days,
+                "monthly_factor": round(monthly_factor, 4),
+                "affected_requests": affected_requests,
+                "pricing_basis": "Configured reference prices",
             },
         })
 
