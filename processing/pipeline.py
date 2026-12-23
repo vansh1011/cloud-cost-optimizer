@@ -1,19 +1,11 @@
-
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from processing.input_normalization import resolve_dataset_path
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
-
-
-DATASET_FILES = {
-    "cur": "cur_data.csv",
-    "telemetry": "telemetry.csv",
-    "ai_usage": "ai_usage.csv",
-}
 
 
 PIPELINE_STEPS = [
@@ -30,48 +22,32 @@ PIPELINE_STEPS = [
 
 
 def prepare_input_files():
-    """Copy the latest uploaded datasets to the expected filenames."""
+    """
+    Validate and identify the input datasets.
 
-    for dataset_type, expected_filename in DATASET_FILES.items():
-        dataset_dir = RAW_DIR / dataset_type
+    Latest uploads are selected automatically.
+    Original sample files and uploaded files are never overwritten.
+    """
+    print("\n========== PREPARING INPUT DATASETS ==========")
 
-        if not dataset_dir.exists():
-            raise FileNotFoundError(
-                f"Dataset directory not found: {dataset_dir}"
-            )
+    selected_files = {}
 
-        uploaded_files = [
-            file for file in dataset_dir.glob("*.csv")
-            if file.name != expected_filename
-        ]
+    for dataset_type in ["cur", "telemetry", "ai_usage"]:
+        file_path = resolve_dataset_path(dataset_type)
 
-        if uploaded_files:
-            latest_file = max(
-                uploaded_files,
-                key=lambda file: file.stat().st_mtime,
-            )
-        else:
-            latest_file = dataset_dir / expected_filename
-
-        if not latest_file.exists():
-            raise FileNotFoundError(
-                f"No CSV file found for dataset: {dataset_type}"
-            )
-
-        destination = dataset_dir / expected_filename
-
-        if latest_file != destination:
-            shutil.copy2(latest_file, destination)
+        selected_files[dataset_type] = file_path
 
         print(
-            f"Prepared {dataset_type}: {latest_file.name}"
+            f"{dataset_type.upper()}: {file_path.name}"
         )
+
+    return selected_files
 
 
 def run_pipeline_step(module_name):
     """Execute one pipeline module."""
 
-    print(f"\nRunning: {module_name}")
+    print(f"\n========== RUNNING: {module_name} ==========")
 
     result = subprocess.run(
         [sys.executable, "-m", module_name],
@@ -84,7 +60,8 @@ def run_pipeline_step(module_name):
         print(result.stdout)
 
     if result.returncode != 0:
-        print(result.stderr)
+        if result.stderr:
+            print(result.stderr)
 
         raise RuntimeError(
             f"Pipeline failed at step: {module_name}"
@@ -98,7 +75,7 @@ def run_pipeline():
 
     print("\n========== PIPELINE STARTED ==========")
 
-    prepare_input_files()
+    selected_files = prepare_input_files()
 
     for step in PIPELINE_STEPS:
         run_pipeline_step(step)
@@ -109,6 +86,10 @@ def run_pipeline():
         "status": "completed",
         "message": "Pipeline executed successfully.",
         "steps_completed": len(PIPELINE_STEPS),
+        "input_files": {
+            dataset_type: path.name
+            for dataset_type, path in selected_files.items()
+        },
     }
 
 

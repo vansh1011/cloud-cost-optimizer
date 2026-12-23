@@ -1,44 +1,60 @@
-
 from processing.spark_session import get_spark_session
+
+from processing.input_normalization import (
+    normalize_spark_columns,
+    resolve_dataset_path,
+)
 
 
 def load_datasets():
-
     spark = get_spark_session()
 
-    cur_df = (
-        spark.read
-        .option("header", True)
-        .option("inferSchema", True)
-        .csv("data/raw/cur/cur_data.csv")
-    )
+    dataset_paths = {
+        "cur": resolve_dataset_path("cur"),
+        "telemetry": resolve_dataset_path("telemetry"),
+        "ai_usage": resolve_dataset_path("ai_usage"),
+    }
 
-    telemetry_df = (
-        spark.read
-        .option("header", True)
-        .option("inferSchema", True)
-        .csv("data/raw/telemetry/telemetry.csv")
-    )
+    dataframes = {}
 
-    ai_usage_df = (
-        spark.read
-        .option("header", True)
-        .option("inferSchema", True)
-        .csv("data/raw/ai_usage/ai_usage.csv")
-    )
+    for dataset_type, file_path in dataset_paths.items():
+        print(
+            f"Loading {dataset_type} dataset from: {file_path.name}"
+        )
 
-    return cur_df, telemetry_df, ai_usage_df
+        dataframe = (
+            spark.read
+            .option("header", True)
+            .option("inferSchema", True)
+            .option("mode", "FAILFAST")
+            .csv(str(file_path))
+        )
+
+        dataframe = normalize_spark_columns(
+            dataframe,
+            dataset_type,
+        )
+
+        dataframes[dataset_type] = dataframe
+
+    return (
+        dataframes["cur"],
+        dataframes["telemetry"],
+        dataframes["ai_usage"],
+    )
 
 
 if __name__ == "__main__":
-
     cur, telemetry, ai_usage = load_datasets()
 
     print("\n========== CUR DATA ==========")
-    cur.show()
+    cur.printSchema()
+    cur.show(5, truncate=False)
 
     print("\n========== TELEMETRY DATA ==========")
-    telemetry.show()
+    telemetry.printSchema()
+    telemetry.show(5, truncate=False)
 
     print("\n========== AI USAGE DATA ==========")
-    ai_usage.show()
+    ai_usage.printSchema()
+    ai_usage.show(5, truncate=False)
