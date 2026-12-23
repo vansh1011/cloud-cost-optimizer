@@ -1,56 +1,47 @@
+from pathlib import Path
 
-from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
 from processing.spark_session import get_spark_session
+from analytics.infrastructure_rules import apply_infrastructure_rules
 
 
-# Initial optimization thresholds
-CPU_THRESHOLD = 30
-MEMORY_THRESHOLD = 40
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+GOLD_INFRASTRUCTURE_PATH = (
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "gold"
+    / "gold_infrastructure"
+)
+
+CANDIDATES_OUTPUT_PATH = (
+    PROJECT_ROOT
+    / "data"
+    / "processed"
+    / "infrastructure_candidates"
+)
 
 
 def analyze_infrastructure():
 
     spark = get_spark_session()
 
-    # Step 1: Read infrastructure Gold dataset
-    resource_df = spark.read.parquet(
-        "data/processed/gold/gold_infrastructure"
-    )
-
-    # Step 2: Select EC2 resources
-    ec2_df = resource_df.filter(
-        F.col("service") == "EC2"
-    )
-
-    # Step 3: Identify potentially underutilized resources
-    candidates = ec2_df.filter(
-        (F.col("avg_cpu") < CPU_THRESHOLD) &
-        (F.col("avg_memory") < MEMORY_THRESHOLD) &
-        F.col("avg_cpu").isNotNull() &
-        F.col("avg_memory").isNotNull() &
-        (F.col("total_cost") > 0)
-    )
-
-    # Step 4: Add an explanation for each candidate
-    candidates = candidates.withColumn(
-        "recommendation_type",
-        F.lit("EC2_UNDERUTILIZATION")
-    )
-
-    candidates = candidates.withColumn(
-        "reason",
-        F.concat(
-            F.lit("Low average CPU utilization: "),
-            F.round(F.col("avg_cpu"), 2).cast("string"),
-            F.lit("%, and memory utilization: "),
-            F.round(F.col("avg_memory"), 2).cast("string"),
-            F.lit("%.")
+    if not GOLD_INFRASTRUCTURE_PATH.exists():
+        raise FileNotFoundError(
+            f"Infrastructure Gold dataset not found: "
+            f"{GOLD_INFRASTRUCTURE_PATH}. "
+            "Run processing.build_gold first."
         )
+
+    # Step 1: Read infrastructure Gold data.
+    resource_df = spark.read.parquet(
+        str(GOLD_INFRASTRUCTURE_PATH)
     )
 
-    # Step 5: Select useful output columns
-    candidates = candidates.select(
+    # Step 2: Validate required columns.
+    required_columns = {
         "resource_id",
         "service",
         "total_cost",
@@ -59,29 +50,105 @@ def analyze_infrastructure():
         "avg_memory",
         "avg_latency",
         "total_errors",
+    }
+
+    missing_columns = (
+        required_columns - set(resource_df.columns)
+    )
+
+    if missing_columns:
+        raise ValueError(
+            "Infrastructure Gold dataset is missing required "
+            f"columns: {', '.join(sorted(missing_columns))}"
+        )
+
+    # Step 3: Convert Spark rows into Python dictionaries.
+    resource_rows = (
+        row.asDict(recursive=True)
+        for row in resource_df.toLocalIterator()
+    )
+
+    # Step 4: Execute independent Python rules.
+    candidates = apply_infrastructure_rules(
+        resource_rows
+    )
+
+    # Step 5: Prepare the output schema.
+    output_schema = (
+        resource_df.schema
+        .add(
+            T.StructField(
+                "recommendation_type",
+                T.StringType(),
+                True,
+            )
+        )
+        .add(
+            T.StructField(
+                "rule_id",
+                T.StringType(),
+                True,
+            )
+        )
+        .add(
+            T.StructField(
+                "reason",
+                T.StringType(),
+                True,
+            )
+        )
+        .add(
+            T.StructField(
+                "rule_version",
+                T.StringType(),
+                True,
+            )
+        )
+    )
+
+    # Step 6: Convert candidates back into Spark.
+    result = spark.createDataFrame(
+        candidates,
+        schema=output_schema,
+    )
+
+    result = result.orderBy(
+        "total_cost",
+        ascending=False,
+    )
+
+    # Step 7: Save candidates.
+    CANDIDATES_OUTPUT_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    result.write.mode("overwrite").parquet(
+        str(CANDIDATES_OUTPUT_PATH)
+    )
+
+    print(
+        "\n===== INFRASTRUCTURE OPTIMIZATION CANDIDATES ====="
+    )
+
+    result.select(
+        "resource_id",
+        "service",
+        "total_cost",
+        "avg_cpu",
+        "avg_memory",
         "recommendation_type",
-        "reason"
+        "rule_id",
+        "reason",
+    ).show(truncate=False)
+
+    print(
+        f"Infrastructure analysis completed: "
+        f"{result.count()} candidates"
     )
 
-    # Step 6: Show the most expensive candidates first
-    candidates = candidates.orderBy(
-        F.col("total_cost").desc()
-    )
-
-    return candidates
+    return result
 
 
 if __name__ == "__main__":
-
-    result = analyze_infrastructure()
-
-    print("\n===== INFRASTRUCTURE OPTIMIZATION CANDIDATES =====")
-
-    result.show(truncate=False)
-
-    # Save candidates for our recommendation engine
-    result.write \
-        .mode("overwrite") \
-        .parquet("data/processed/infrastructure_candidates")
-
-    print("\nInfrastructure analysis completed!")
+    analyze_infrastructure()
