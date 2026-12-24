@@ -11,6 +11,7 @@ PIPELINE_STEPS = [
     "processing.integrate_data",
     "processing.build_infrastructure_patterns",
     "processing.ai_cost_analysis",
+    "analytics.ai_analyzer",
     "processing.build_gold",
     "analytics.infrastructure_analyzer",
     "analytics.savings_estimator",
