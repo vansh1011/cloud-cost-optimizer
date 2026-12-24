@@ -1,7 +1,12 @@
 
-import { Bell, CircleUserRound } from "lucide-react";
+import {
+  Bell,
+  CircleUserRound,
+  Sun,
+  Moon,
+} from "lucide-react";
 
-function Header({ activePage }) {
+function Header({ activePage, theme, toggleTheme }) {
   const descriptions = {
     Dashboard: "Monitor your cloud optimization performance",
     Recommendations: "Review and manage optimization opportunities",
@@ -20,16 +25,38 @@ function Header({ activePage }) {
         </p>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={
+            theme === "light"
+              ? "Switch to dark mode"
+              : "Switch to light mode"
+          }
+          title={
+            theme === "light"
+              ? "Switch to dark mode"
+              : "Switch to light mode"
+          }
+          className="rounded-lg border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100"
+        >
+          {theme === "light" ? (
+            <Moon size={19} />
+          ) : (
+            <Sun size={19} />
+          )}
+        </button>
+
         <button
           type="button"
           aria-label="Notifications"
-          className="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-stone-900"
+          className="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100"
         >
           <Bell size={19} />
         </button>
 
-        <div className="h-8 w-px bg-stone-200" />
+        <div className="mx-1 h-8 w-px bg-stone-200" />
 
         <div className="flex items-center gap-2.5">
           <CircleUserRound size={30} className="text-stone-600" />
