@@ -1,0 +1,5 @@
+timestamp,resource_id,cpu_utilization,memory_utilization,avg_latency_ms,error_count
+2026-12-01 10:00:00,ec2-101,12,25,120,2
+2026-12-01 11:00:00,ec2-101,15,28,130,1
+2026-12-01 10:00:00,ec2-102,85,90,450,15
+2026-12-01 11:00:00,ec2-102,88,92,480,18

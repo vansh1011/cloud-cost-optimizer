@@ -1,0 +1,7 @@
+usage_date,resource_id,service,usage_type,usage_quantity,cost,instance_type
+2026-12-01,ec2-101,EC2,InstanceUsage,24,500,m5.xlarge
+2026-12-01,ec2-102,EC2,InstanceUsage,24,800,m5.2xlarge
+2026-12-01,bedrock-01,Bedrock,ModelInference,1000,300,
+2026-12-02,ec2-101,EC2,InstanceUsage,24,500,m5.xlarge
+2026-12-02,ec2-102,EC2,InstanceUsage,24,800,m5.2xlarge
+2026-12-02,bedrock-01,Bedrock,ModelInference,1200,350,

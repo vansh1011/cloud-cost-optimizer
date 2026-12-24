@@ -6,6 +6,9 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Play,
+  Loader2,
+  Workflow,
 } from "lucide-react";
 
 import api from "../services/api";
@@ -13,9 +16,15 @@ import api from "../services/api";
 function Upload() {
   const [datasetType, setDatasetType] = useState("cur");
   const [file, setFile] = useState(null);
+
   const [loading, setLoading] = useState(false);
+  const [pipelineLoading, setPipelineLoading] = useState(false);
+
   const [error, setError] = useState("");
+  const [pipelineError, setPipelineError] = useState("");
+
   const [result, setResult] = useState(null);
+  const [pipelineResult, setPipelineResult] = useState(null);
 
   const datasetOptions = [
     {
@@ -102,6 +111,27 @@ function Upload() {
     }
   };
 
+  // Execute the backend processing pipeline
+  const handleRunPipeline = async () => {
+    try {
+      setPipelineLoading(true);
+      setPipelineError("");
+      setPipelineResult(null);
+
+      const response = await api.post("/pipeline/run");
+
+      setPipelineResult(response.data);
+    } catch (err) {
+      setPipelineError(
+        err.response?.data?.detail ||
+          err.response?.data?.message ||
+          "Pipeline execution failed. Please check the backend logs."
+      );
+    } finally {
+      setPipelineLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f7f6f2] p-6 md:p-8">
       <div className="mx-auto max-w-5xl">
@@ -133,6 +163,7 @@ function Upload() {
                 <h3 className="text-lg font-semibold text-stone-900">
                   Import a dataset
                 </h3>
+
                 <p className="mt-1 text-sm text-stone-500">
                   Choose the dataset category and select your CSV file.
                 </p>
@@ -169,6 +200,7 @@ function Upload() {
                         <p className="text-sm font-medium text-stone-800">
                           {option.label}
                         </p>
+
                         <p className="mt-1 text-xs text-stone-500">
                           {option.description}
                         </p>
@@ -206,11 +238,16 @@ function Upload() {
                 {file && (
                   <div className="mt-4 flex items-center justify-between rounded-lg border border-stone-200 bg-white p-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <FileText className="shrink-0 text-emerald-700" size={20} />
+                      <FileText
+                        className="shrink-0 text-emerald-700"
+                        size={20}
+                      />
+
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-stone-800">
                           {file.name}
                         </p>
+
                         <p className="text-xs text-stone-400">
                           {(file.size / (1024 * 1024)).toFixed(2)} MB
                         </p>
@@ -229,7 +266,7 @@ function Upload() {
                 )}
               </div>
 
-              {/* Error */}
+              {/* Upload error */}
               {error && (
                 <div className="mb-5 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
                   <AlertCircle size={18} className="mt-0.5 shrink-0" />
@@ -237,7 +274,7 @@ function Upload() {
                 </div>
               )}
 
-              {/* Success */}
+              {/* Upload success */}
               {result && (
                 <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
                   <div className="flex items-center gap-2 font-medium text-emerald-800">
@@ -259,15 +296,109 @@ function Upload() {
                 </div>
               )}
 
+              {/* Upload button */}
               <button
                 type="submit"
                 disabled={!file || loading}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <UploadCloud size={17} />
+                {loading ? (
+                  <Loader2 size={17} className="animate-spin" />
+                ) : (
+                  <UploadCloud size={17} />
+                )}
+
                 {loading ? "Uploading..." : "Upload Dataset"}
               </button>
             </form>
+
+            {/* Pipeline execution panel */}
+            <div className="mt-6 rounded-xl border border-stone-200 bg-white p-6 shadow-sm md:p-8">
+              <div className="flex items-start gap-3">
+                <div className="rounded-lg bg-violet-50 p-3">
+                  <Workflow size={22} className="text-violet-700" />
+                </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-stone-900">
+                    Process Your Data
+                  </h3>
+
+                  <p className="mt-1 text-sm leading-relaxed text-stone-500">
+                    Once all three datasets have been uploaded, execute
+                    the pipeline to analyze cloud costs and generate
+                    optimization recommendations.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRunPipeline}
+                disabled={pipelineLoading || loading}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-violet-700 px-5 py-3 text-sm font-medium text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {pipelineLoading ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <Play size={17} />
+                )}
+
+                {pipelineLoading
+                  ? "Running Pipeline..."
+                  : "Run Optimization Pipeline"}
+              </button>
+
+              <p className="mt-3 text-center text-xs text-stone-400">
+                This may take some time depending on dataset size.
+              </p>
+
+              {/* Pipeline error */}
+              {pipelineError && (
+                <div className="mt-5 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                  <AlertCircle
+                    size={19}
+                    className="mt-0.5 shrink-0"
+                  />
+
+                  <div>
+                    <p className="font-medium">
+                      Pipeline execution failed
+                    </p>
+
+                    <p className="mt-1 break-words">
+                      {pipelineError}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Pipeline success */}
+              {pipelineResult && (
+                <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                  <div className="flex items-center gap-2 font-medium text-emerald-800">
+                    <CheckCircle2 size={19} />
+                    Pipeline completed successfully
+                  </div>
+
+                  <p className="mt-2 text-sm text-emerald-700">
+                    {pipelineResult.message ||
+                      "Your datasets have been processed successfully."}
+                  </p>
+
+                  {pipelineResult.steps !== undefined && (
+                    <p className="mt-2 text-xs text-emerald-700">
+                      Processing steps: {pipelineResult.steps}
+                    </p>
+                  )}
+
+                  <p className="mt-3 text-xs text-emerald-700">
+                    Refresh Dashboard and Recommendations to view
+                    the latest results.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Information panel */}
@@ -279,17 +410,26 @@ function Upload() {
 
               <ul className="mt-4 space-y-4 text-sm text-stone-600">
                 <li className="flex gap-3">
-                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  <CheckCircle2
+                    size={17}
+                    className="mt-0.5 shrink-0 text-emerald-700"
+                  />
                   Upload CSV files only.
                 </li>
 
                 <li className="flex gap-3">
-                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  <CheckCircle2
+                    size={17}
+                    className="mt-0.5 shrink-0 text-emerald-700"
+                  />
                   Maximum file size is 25 MB.
                 </li>
 
                 <li className="flex gap-3">
-                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  <CheckCircle2
+                    size={17}
+                    className="mt-0.5 shrink-0 text-emerald-700"
+                  />
                   Choose the correct dataset category.
                 </li>
               </ul>
@@ -306,6 +446,7 @@ function Upload() {
                     <p className="text-sm font-medium text-stone-800">
                       {option.label}
                     </p>
+
                     <p className="mt-1 text-xs leading-relaxed text-stone-500">
                       {option.description}
                     </p>
