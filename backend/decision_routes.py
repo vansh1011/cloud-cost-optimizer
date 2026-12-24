@@ -43,11 +43,18 @@ def reject_recommendation(
     request: DecisionRequest
 ):
 
-    result = update_recommendation_status(
-        recommendation_id=recommendation_id,
-        status="REJECTED",
-        rejection_reason=request.rejection_reason
-    )
+    try:
+        result = update_recommendation_status(
+            recommendation_id=recommendation_id,
+            status="REJECTED",
+            rejection_reason=request.rejection_reason
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc)
+        )
 
     if result is None:
         raise HTTPException(
