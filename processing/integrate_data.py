@@ -1,6 +1,4 @@
 
-from pathlib import Path
-
 from pyspark.sql import functions as F
 
 from processing.read_data import load_datasets
@@ -109,6 +107,12 @@ def integrate_cost_and_telemetry():
 
     cur_df = _extract_resource_metadata(cur_df)
 
+    if "instance_type" not in cur_df.columns:
+        cur_df = cur_df.withColumn(
+            "instance_type",
+            F.lit(None).cast("string")
+        )
+
     cost_summary = (
         cur_df
         .groupBy("resource_id", "service")
@@ -135,14 +139,57 @@ def integrate_cost_and_telemetry():
 
     cost_summary = _add_reference_hourly_price(cost_summary)
 
+    telemetry_df = (
+        telemetry_df
+        .withColumn(
+            "event_timestamp",
+            F.to_timestamp("timestamp")
+        )
+        .filter(F.col("event_timestamp").isNotNull())
+        .withColumn(
+            "event_date",
+            F.to_date("event_timestamp")
+        )
+        .withColumn(
+            "event_hour",
+            F.date_trunc("hour", F.col("event_timestamp"))
+        )
+    )
+
     telemetry_summary = (
         telemetry_df
         .groupBy("resource_id")
         .agg(
             F.avg("cpu_utilization").alias("avg_cpu"),
             F.avg("memory_utilization").alias("avg_memory"),
+            F.expr(
+                "percentile_approx(cpu_utilization, 0.95, 10000)"
+            ).alias("p95_cpu"),
+            F.expr(
+                "percentile_approx(memory_utilization, 0.95, 10000)"
+            ).alias("p95_memory"),
             F.avg("avg_latency_ms").alias("avg_latency"),
-            F.sum("error_count").alias("total_errors")
+            F.sum("error_count").alias("total_errors"),
+            F.countDistinct("event_date").alias("observed_days"),
+            F.countDistinct("event_hour").alias("observed_hours"),
+            F.min("event_timestamp").alias("telemetry_start"),
+            F.max("event_timestamp").alias("telemetry_end")
+        )
+        .withColumn(
+            "expected_hours",
+            (
+                F.datediff(
+                    F.to_date("telemetry_end"),
+                    F.to_date("telemetry_start")
+                ) + 1
+            ) * 24
+        )
+        .withColumn(
+            "telemetry_coverage",
+            F.when(
+                F.col("expected_hours") > 0,
+                F.col("observed_hours") / F.col("expected_hours")
+            ).otherwise(F.lit(0.0))
         )
     )
 
