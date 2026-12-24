@@ -6,14 +6,15 @@ from backend.database import engine
 def get_recommendations(status=None, priority=None):
 
     query = """
-    SELECT *
-    FROM recommendations
-    WHERE
-        (CAST(:status AS VARCHAR) IS NULL OR status = :status)
-        AND
-        (CAST(:priority AS VARCHAR) IS NULL OR priority = :priority)
-    ORDER BY priority_rank ASC;
-"""
+        SELECT *
+        FROM recommendations
+        WHERE
+            (CAST(:status AS VARCHAR) IS NULL OR status = :status)
+            AND
+            (CAST(:priority AS VARCHAR) IS NULL OR priority = :priority)
+        ORDER BY priority_rank ASC;
+    """
+
     with engine.connect() as connection:
         result = connection.execute(
             text(query),
@@ -74,7 +75,7 @@ def get_recommendation_statistics():
             ) AS high_priority_recommendations,
 
             COALESCE(
-                SUM(estimated_savings_observed_period),
+                SUM(monthly_saving),
                 0
             ) AS total_estimated_savings
 
