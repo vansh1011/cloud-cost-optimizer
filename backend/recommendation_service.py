@@ -12,6 +12,17 @@ def update_recommendation_status(
     if status not in ["ACCEPTED", "REJECTED"]:
         raise ValueError("Invalid recommendation status")
 
+    if status == "REJECTED":
+        if not rejection_reason or not rejection_reason.strip():
+            raise ValueError(
+                "A rejection reason is required."
+            )
+
+        rejection_reason = rejection_reason.strip()
+
+    else:
+        rejection_reason = None
+
     query = text("""
         UPDATE recommendations
         SET
