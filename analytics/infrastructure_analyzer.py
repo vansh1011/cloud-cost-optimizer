@@ -1,4 +1,4 @@
-
+import json
 from pathlib import Path
 
 from pyspark.sql import types as T
@@ -62,11 +62,13 @@ def analyze_infrastructure():
         "resource_id",
         "service",
         "total_cost",
-        "currency",
-        "avg_cpu",
-        "avg_memory",
         "avg_latency",
         "total_errors",
+        "p95_cpu",
+        "p95_memory",
+        "instance_type",
+        "hourly_price_usd",
+        "observed_days",
     }
 
     missing_columns = required_columns - set(resource_df.columns)
@@ -74,7 +76,8 @@ def analyze_infrastructure():
     if missing_columns:
         raise ValueError(
             "Infrastructure Gold dataset is missing required "
-            f"columns: {', '.join(sorted(missing_columns))}"
+            f"columns: {', '.join(sorted(missing_columns))}. "
+            "Check processing.integrate_data and processing.build_gold."
         )
 
     pattern_columns = {
@@ -111,20 +114,36 @@ def analyze_infrastructure():
         pattern_rows,
     )
 
-    output_schema = (
-        resource_df.schema
-        .add(T.StructField("recommendation_type", T.StringType(), True))
-        .add(T.StructField("rule_id", T.StringType(), True))
-        .add(T.StructField("reason", T.StringType(), True))
-        .add(T.StructField("rule_version", T.StringType(), True))
-    )
+    for candidate in candidates:
+        candidate["evidence"] = json.dumps(
+            candidate.get("evidence", {}),
+            default=str,
+        )
+
+    output_schema = resource_df.schema
+
+    additional_fields = [
+        T.StructField("recommendation_type", T.StringType(), True),
+        T.StructField("rule_id", T.StringType(), True),
+        T.StructField("rule_version", T.StringType(), True),
+        T.StructField("title", T.StringType(), True),
+        T.StructField("proposed_action", T.StringType(), True),
+        T.StructField("monthly_saving", T.DoubleType(), True),
+        T.StructField("performance_impact", T.StringType(), True),
+        T.StructField("impact_note", T.StringType(), True),
+        T.StructField("confidence", T.DoubleType(), True),
+        T.StructField("reason", T.StringType(), True),
+        T.StructField("evidence", T.StringType(), True),
+    ]
+
+    for field in additional_fields:
+        if field.name not in output_schema.fieldNames():
+            output_schema = output_schema.add(field)
 
     result = spark.createDataFrame(
         candidates,
         schema=output_schema,
     )
-
-    result = result.orderBy("total_cost", ascending=False)
 
     CANDIDATES_OUTPUT_PATH.parent.mkdir(
         parents=True,
@@ -139,11 +158,11 @@ def analyze_infrastructure():
 
     result.select(
         "resource_id",
-        "service",
-        "total_cost",
-        "recommendation_type",
         "rule_id",
-        "reason",
+        "title",
+        "monthly_saving",
+        "confidence",
+        "performance_impact",
     ).show(truncate=False)
 
     print(
