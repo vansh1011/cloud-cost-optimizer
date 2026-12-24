@@ -1,25 +1,14 @@
 
 import { useState } from "react";
-import { UploadCloud, FileSpreadsheet, CheckCircle, AlertCircle } from "lucide-react";
-import api from "../services/api";
+import {
+  UploadCloud,
+  FileText,
+  CheckCircle2,
+  AlertCircle,
+  X,
+} from "lucide-react";
 
-const DATASETS = [
-  {
-    value: "cur",
-    label: "Cloud Cost Data (CUR)",
-    description: "Upload cloud billing and resource cost records.",
-  },
-  {
-    value: "telemetry",
-    label: "Infrastructure Telemetry",
-    description: "Upload CPU, memory, latency and error metrics.",
-  },
-  {
-    value: "ai_usage",
-    label: "AI Usage Data",
-    description: "Upload model usage, tokens, latency and retry records.",
-  },
-];
+import api from "../services/api";
 
 function Upload() {
   const [datasetType, setDatasetType] = useState("cur");
@@ -28,27 +17,67 @@ function Upload() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
 
-  function handleFileChange(event) {
-    setFile(event.target.files[0] || null);
+  const datasetOptions = [
+    {
+      value: "cur",
+      label: "Cloud Cost Data",
+      description: "AWS Cost and Usage Report (CUR)",
+    },
+    {
+      value: "telemetry",
+      label: "Infrastructure Telemetry",
+      description: "CPU, memory and infrastructure metrics",
+    },
+    {
+      value: "ai_usage",
+      label: "AI Usage Data",
+      description: "AI model and token usage records",
+    },
+  ];
+
+  const handleFileChange = (event) => {
+    const selectedFile = event.target.files?.[0];
+
     setError("");
     setResult(null);
-  }
 
-  async function handleUpload(event) {
-    event.preventDefault();
-
-    if (!file) {
-      setError("Please select a CSV file.");
+    if (!selectedFile) {
+      setFile(null);
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
+    if (!selectedFile.name.toLowerCase().endsWith(".csv")) {
+      setError("Please select a CSV file.");
+      setFile(null);
+      event.target.value = "";
+      return;
+    }
+
+    if (selectedFile.size > 25 * 1024 * 1024) {
+      setError("File size must not exceed 25 MB.");
+      setFile(null);
+      event.target.value = "";
+      return;
+    }
+
+    setFile(selectedFile);
+  };
+
+  const handleUpload = async (event) => {
+    event.preventDefault();
+
+    if (!file) {
+      setError("Please select a CSV file first.");
+      return;
+    }
 
     try {
       setLoading(true);
       setError("");
       setResult(null);
+
+      const formData = new FormData();
+      formData.append("file", file);
 
       const response = await api.post(
         `/ingestion/upload/${datasetType}`,
@@ -64,127 +93,229 @@ function Upload() {
       setFile(null);
       event.target.reset();
     } catch (err) {
-      const detail = err.response?.data?.detail;
-
       setError(
-        typeof detail === "string"
-          ? detail
-          : detail?.message || "Dataset upload failed."
+        err.response?.data?.detail ||
+          "Upload failed. Please try again."
       );
     } finally {
       setLoading(false);
     }
-  }
+  };
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <h2 className="text-2xl font-bold text-white">
-          Upload Datasets
-        </h2>
-        <p className="text-slate-400 mt-1">
-          Add your cloud cost, infrastructure and AI usage data.
-        </p>
-      </div>
+    <div className="min-h-screen bg-[#f7f6f2] p-6 md:p-8">
+      <div className="mx-auto max-w-5xl">
 
-      <div className="max-w-3xl bg-slate-900 border border-slate-800 rounded-xl p-6">
-        <form onSubmit={handleUpload}>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Dataset Type
-          </label>
-
-          <select
-            value={datasetType}
-            onChange={(event) => {
-              setDatasetType(event.target.value);
-              setError("");
-              setResult(null);
-            }}
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-white mb-6"
-          >
-            {DATASETS.map((dataset) => (
-              <option key={dataset.value} value={dataset.value}>
-                {dataset.label}
-              </option>
-            ))}
-          </select>
-
-          <p className="text-sm text-slate-400 mb-5">
-            {DATASETS.find((item) => item.value === datasetType).description}
+        {/* Page heading */}
+        <div className="mb-9">
+          <p className="mb-2 text-sm text-stone-500">
+            Data Management
           </p>
 
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Select CSV File
-          </label>
+          <h2 className="text-3xl font-semibold tracking-tight text-stone-900">
+            Upload Data
+          </h2>
 
-          <div className="border-2 border-dashed border-slate-700 rounded-xl p-8 text-center hover:border-blue-500 transition">
-            <UploadCloud size={40} className="mx-auto text-blue-400 mb-3" />
+          <p className="mt-2 text-sm text-stone-500">
+            Import your cloud infrastructure and usage datasets.
+          </p>
+        </div>
 
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleFileChange}
-              className="block w-full text-sm text-slate-400
-                file:mr-4 file:py-2 file:px-4
-                file:rounded-lg file:border-0
-                file:bg-blue-600 file:text-white
-                hover:file:bg-blue-700"
-            />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
-            <p className="text-xs text-slate-500 mt-3">
-              CSV files only. Maximum size: 25 MB.
-            </p>
+          {/* Upload form */}
+          <div className="lg:col-span-2">
+            <form
+              onSubmit={handleUpload}
+              className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm md:p-8"
+            >
+              <div className="mb-7">
+                <h3 className="text-lg font-semibold text-stone-900">
+                  Import a dataset
+                </h3>
+                <p className="mt-1 text-sm text-stone-500">
+                  Choose the dataset category and select your CSV file.
+                </p>
+              </div>
+
+              {/* Dataset type */}
+              <div className="mb-7">
+                <label className="mb-2 block text-sm font-medium text-stone-700">
+                  Dataset category
+                </label>
+
+                <div className="space-y-3">
+                  {datasetOptions.map((option) => (
+                    <label
+                      key={option.value}
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition ${
+                        datasetType === option.value
+                          ? "border-emerald-600 bg-emerald-50/50"
+                          : "border-stone-200 hover:border-stone-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="datasetType"
+                        value={option.value}
+                        checked={datasetType === option.value}
+                        onChange={(event) =>
+                          setDatasetType(event.target.value)
+                        }
+                        className="mt-1 accent-emerald-700"
+                      />
+
+                      <div>
+                        <p className="text-sm font-medium text-stone-800">
+                          {option.label}
+                        </p>
+                        <p className="mt-1 text-xs text-stone-500">
+                          {option.description}
+                        </p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* File input */}
+              <div className="mb-6">
+                <label className="mb-2 block text-sm font-medium text-stone-700">
+                  Select CSV file
+                </label>
+
+                <label className="flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-stone-300 bg-stone-50/70 px-5 py-8 text-center transition hover:border-emerald-500 hover:bg-emerald-50/30">
+                  <UploadCloud size={32} className="mb-3 text-stone-500" />
+
+                  <span className="text-sm font-medium text-stone-800">
+                    Click to browse your files
+                  </span>
+
+                  <span className="mt-1 text-xs text-stone-500">
+                    CSV files only · Maximum size 25 MB
+                  </span>
+
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </label>
+
+                {file && (
+                  <div className="mt-4 flex items-center justify-between rounded-lg border border-stone-200 bg-white p-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <FileText className="shrink-0 text-emerald-700" size={20} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-stone-800">
+                          {file.name}
+                        </p>
+                        <p className="text-xs text-stone-400">
+                          {(file.size / (1024 * 1024)).toFixed(2)} MB
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setFile(null)}
+                      className="rounded-md p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                      aria-label="Remove selected file"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Error */}
+              {error && (
+                <div className="mb-5 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* Success */}
+              {result && (
+                <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                  <div className="flex items-center gap-2 font-medium text-emerald-800">
+                    <CheckCircle2 size={19} />
+                    Upload successful
+                  </div>
+
+                  <p className="mt-2 break-all text-sm text-emerald-700">
+                    {result.original_filename}
+                  </p>
+
+                  <p className="mt-1 text-xs text-emerald-600">
+                    Dataset: {result.dataset_type}
+                  </p>
+
+                  <p className="mt-1 break-all text-xs text-emerald-600">
+                    File ID: {result.file_id}
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!file || loading}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <UploadCloud size={17} />
+                {loading ? "Uploading..." : "Upload Dataset"}
+              </button>
+            </form>
           </div>
 
-          {file && (
-            <div className="flex items-center gap-3 mt-5 p-3 bg-slate-950 rounded-lg">
-              <FileSpreadsheet className="text-green-400" />
+          {/* Information panel */}
+          <div className="space-y-5">
+            <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+              <h3 className="font-semibold text-stone-900">
+                Before uploading
+              </h3>
 
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-white truncate">
-                  {file.name}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {(file.size / 1024).toFixed(2)} KB
-                </p>
+              <ul className="mt-4 space-y-4 text-sm text-stone-600">
+                <li className="flex gap-3">
+                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  Upload CSV files only.
+                </li>
+
+                <li className="flex gap-3">
+                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  Maximum file size is 25 MB.
+                </li>
+
+                <li className="flex gap-3">
+                  <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+                  Choose the correct dataset category.
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+              <h3 className="font-semibold text-stone-900">
+                Supported datasets
+              </h3>
+
+              <div className="mt-4 space-y-4">
+                {datasetOptions.map((option) => (
+                  <div key={option.value}>
+                    <p className="text-sm font-medium text-stone-800">
+                      {option.label}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                      {option.description}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
-          )}
+          </div>
 
-          {error && (
-            <div className="mt-5 p-3 rounded-lg bg-red-950 text-red-300 flex gap-2">
-              <AlertCircle size={18} />
-              <span className="text-sm">{error}</span>
-            </div>
-          )}
-
-          {result && (
-            <div className="mt-5 p-4 rounded-lg bg-green-950 text-green-300">
-              <div className="flex items-center gap-2 font-medium">
-                <CheckCircle size={18} />
-                Upload successful
-              </div>
-
-              <p className="text-sm mt-2">
-                File: {result.original_filename}
-              </p>
-              <p className="text-sm">
-                Dataset: {result.dataset_type}
-              </p>
-              <p className="text-sm">
-                File ID: {result.file_id}
-              </p>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-6 w-full rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium py-3"
-          >
-            {loading ? "Uploading..." : "Upload Dataset"}
-          </button>
-        </form>
+        </div>
       </div>
     </div>
   );

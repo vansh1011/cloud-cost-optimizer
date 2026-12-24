@@ -1,59 +1,87 @@
+
 import {
   LayoutDashboard,
   ClipboardList,
-  Settings,
   UploadCloud,
+  Cloud,
+  ChevronRight,
 } from "lucide-react";
 
-const navigation = [
-  { name: "Dashboard", icon: LayoutDashboard },
-  { name: "Recommendations", icon: ClipboardList },
-  { name: "Upload Data", icon: UploadCloud },
-];
-
 function Sidebar({ activePage, setActivePage }) {
+  const navigation = [
+    {
+      name: "Dashboard",
+      icon: LayoutDashboard,
+    },
+    {
+      name: "Recommendations",
+      icon: ClipboardList,
+    },
+    {
+      name: "Upload Data",
+      icon: UploadCloud,
+    },
+  ];
+
   return (
-    <aside className="w-64 min-h-screen bg-slate-900 border-r border-slate-800 p-5">
-      <div className="mb-10">
-        <h1 className="text-xl font-bold text-white">
-          Cloud<span className="text-blue-400">Optimizer</span>
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Cloud Cost Intelligence
-        </p>
+    <aside className="flex w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
+      {/* Brand */}
+      <div className="flex h-20 items-center gap-3 border-b border-stone-100 px-6">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900">
+          <Cloud size={22} className="text-white" />
+        </div>
+
+        <div>
+          <h1 className="text-sm font-bold tracking-tight text-stone-900">
+            Cloud Optimizer
+          </h1>
+          <p className="text-xs text-stone-400">
+            Cost Intelligence
+          </p>
+        </div>
       </div>
 
-      <p className="text-xs uppercase tracking-wider text-slate-500 mb-3">
-        Workspace
-      </p>
+      {/* Navigation */}
+      <div className="flex-1 px-4 py-7">
+        <p className="mb-4 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-400">
+          Workspace
+        </p>
 
-      <nav className="space-y-2">
-        {navigation.map((item) => {
-          const Icon = item.icon;
-          const active = activePage === item.name;
+        <nav className="space-y-1.5">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePage === item.name;
 
-          return (
-            <button
-              key={item.name}
-              onClick={() => setActivePage(item.name)}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg ${
-                active
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-400 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Icon size={19} />
-              <span>{item.name}</span>
-            </button>
-          );
-        })}
-      </nav>
+            return (
+              <button
+                key={item.name}
+                onClick={() => setActivePage(item.name)}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-3 text-sm transition ${
+                  isActive
+                    ? "bg-stone-900 font-medium text-white"
+                    : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon size={18} />
+                  {item.name}
+                </span>
 
-      <div className="mt-10 border-t border-slate-800 pt-5">
-        <div className="flex items-center gap-3 text-slate-400">
-          <Settings size={18} />
-          <span className="text-sm">Settings</span>
-        </div>
+                {isActive && <ChevronRight size={16} />}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Footer */}
+      <div className="border-t border-stone-100 p-5">
+        <p className="text-xs font-medium text-stone-700">
+          Cloud Cost Optimizer
+        </p>
+        <p className="mt-1 text-xs text-stone-400">
+          Optimization workspace
+        </p>
       </div>
     </aside>
   );
