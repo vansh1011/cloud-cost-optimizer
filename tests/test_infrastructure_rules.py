@@ -20,6 +20,8 @@ class InfrastructureRulesTests(unittest.TestCase):
             "total_errors": 2.0,
             "p95_cpu": 20.0,
             "p95_memory": 30.0,
+            "instance_type": "m5.xlarge",
+            "hourly_price_usd": 0.192,
         }
 
     def test_r1_detects_strong_underutilization(self):
@@ -38,6 +40,8 @@ class InfrastructureRulesTests(unittest.TestCase):
             **self.base_resource,
             "avg_cpu": 42.0,
             "avg_memory": 55.0,
+            "p95_cpu": 20.0,
+            "p95_memory": 80.0,
         }
 
         results = apply_infrastructure_rules([resource])
