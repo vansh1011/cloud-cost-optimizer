@@ -35,12 +35,13 @@ REQUIRED_FIELDS = {
     "resource_id",
     "service",
     "total_cost",
+    "avg_cpu",
+    "avg_memory",
     "avg_latency",
     "total_errors",
     "p95_cpu",
     "p95_memory",
 }
-
 
 def _as_number(value):
     if value is None:

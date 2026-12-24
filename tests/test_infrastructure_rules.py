@@ -18,13 +18,13 @@ class InfrastructureRulesTests(unittest.TestCase):
             "avg_memory": 25.0,
             "avg_latency": 120.0,
             "total_errors": 2.0,
+            "p95_cpu": 20.0,
+            "p95_memory": 30.0,
         }
 
     def test_r1_detects_strong_underutilization(self):
 
-        results = apply_infrastructure_rules(
-            [self.base_resource]
-        )
+        results = apply_infrastructure_rules([self.base_resource])
 
         self.assertEqual(len(results), 1)
         self.assertEqual(
@@ -40,9 +40,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "avg_memory": 55.0,
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(len(results), 1)
         self.assertEqual(
@@ -52,9 +50,7 @@ class InfrastructureRulesTests(unittest.TestCase):
 
     def test_r1_prevents_duplicate_r2(self):
 
-        results = apply_infrastructure_rules(
-            [self.base_resource]
-        )
+        results = apply_infrastructure_rules([self.base_resource])
 
         self.assertEqual(len(results), 1)
 
@@ -65,9 +61,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "avg_latency": 450.0,
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(results, [])
 
@@ -78,9 +72,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "total_errors": 20.0,
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(results, [])
 
@@ -91,9 +83,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "avg_latency": None,
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(results, [])
 
@@ -104,9 +94,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "service": "RDS",
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(results, [])
 
@@ -117,9 +105,7 @@ class InfrastructureRulesTests(unittest.TestCase):
             "total_cost": 0.0,
         }
 
-        results = apply_infrastructure_rules(
-            [resource]
-        )
+        results = apply_infrastructure_rules([resource])
 
         self.assertEqual(results, [])
 
